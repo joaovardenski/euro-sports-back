@@ -1,0 +1,257 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client"
+  output   = "./generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+//////////////////////////////////////////////////////
+// ENUMS
+//////////////////////////////////////////////////////
+
+enum UserRole {
+  ADMIN
+  CLIENT
+}
+
+enum CourtType {
+  SOCIETY
+  SAND
+}
+
+enum CourtStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum PriceType {
+  SINGLE
+  MONTHLY
+}
+
+enum ShiftType {
+  DAYTIME
+  NIGHTTIME
+}
+
+enum PaymentStatus {
+  PENDING
+  APPROVED
+  DECLINED
+  REFUNDED
+}
+
+enum ReservationStatus {
+  PENDING
+  CONFIRMED
+  CANCELED
+  FINISHED
+}
+
+enum MonthlyStatus {
+  ACTIVE
+  INACTIVE
+  CANCELED
+}
+
+enum WaitlistStatus {
+  WAITING
+  NOTIFIED
+  CONVERTED
+  CANCELED
+  EXPIRED
+}
+
+enum SportType {
+  FOOTBALL
+  FOOTVOLLEY
+  VOLLEYBALL
+  BEACH_TENNIS
+}
+
+//////////////////////////////////////////////////////
+// USERS
+//////////////////////////////////////////////////////
+
+model User {
+  id          Int      @id @default(autoincrement())
+  name        String
+  email       String   @unique
+  password    String?
+  role        UserRole
+  googleId    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  reservations   Reservation[]
+  monthlyPlans   MonthlyPlan[]
+  waitlists      Waitlist[]
+}
+
+//////////////////////////////////////////////////////
+// COURTS
+//////////////////////////////////////////////////////
+
+model Court {
+  id        Int         @id @default(autoincrement())
+  name      String
+  type      CourtType
+  status    CourtStatus
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  schedules     CourtSchedule[]
+  prices        CourtPrice[]
+  reservations  Reservation[]
+  monthlyPlans  MonthlyPlan[]
+  waitlists     Waitlist[]
+  blocks        CourtBlock[]
+}
+
+//////////////////////////////////////////////////////
+// COURT SCHEDULE (Opening Hours)
+//////////////////////////////////////////////////////
+
+model CourtSchedule {
+  id          Int      @id @default(autoincrement())
+  courtId     Int
+  dayOfWeek   Int      // 0 = Sunday ... 6 = Saturday
+  openTime    String   // HH:mm
+  closeTime   String   // HH:mm
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  court Court @relation(fields: [courtId], references: [id], onDelete: Cascade)
+}
+
+//////////////////////////////////////////////////////
+// COURT PRICES
+//////////////////////////////////////////////////////
+
+model CourtPrice {
+  id        Int       @id @default(autoincrement())
+  courtId   Int
+  type      PriceType
+  shift     ShiftType
+  price     Decimal   @db.Decimal(8,2)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  court Court @relation(fields: [courtId], references: [id])
+}
+
+//////////////////////////////////////////////////////
+// MONTHLY PLANS
+//////////////////////////////////////////////////////
+
+model MonthlyPlan {
+  id            Int          @id @default(autoincrement())
+  userId        Int
+  courtId       Int
+  dayOfWeek     Int
+  startTime     String       // HH:mm
+  endTime       String       // HH:mm
+  startDate     DateTime
+  endDate       DateTime?
+  monthlyValue  Decimal      @db.Decimal(8,2)
+  status        MonthlyStatus
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  court Court @relation(fields: [courtId], references: [id], onDelete: Cascade)
+
+  reservations Reservation[]
+}
+
+//////////////////////////////////////////////////////
+// RESERVATIONS
+//////////////////////////////////////////////////////
+
+model Reservation {
+  id              Int               @id @default(autoincrement())
+  userId          Int?
+  courtId         Int
+  monthlyPlanId   Int?
+  sport           SportType
+  totalValue      Decimal           @db.Decimal(8,2)
+
+  startDateTime   DateTime
+  endDateTime     DateTime
+
+  status          ReservationStatus
+  clientName      String?
+
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  user        User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  court       Court        @relation(fields: [courtId], references: [id], onDelete: Cascade)
+  monthlyPlan MonthlyPlan? @relation(fields: [monthlyPlanId], references: [id], onDelete: SetNull)
+
+  payments    Payment[]
+}
+
+//////////////////////////////////////////////////////
+// PAYMENTS
+//////////////////////////////////////////////////////
+
+model Payment {
+  id              Int            @id @default(autoincrement())
+  reservationId   Int
+  method          String
+  amount          Decimal        @db.Decimal(8,2)
+  status          PaymentStatus
+  gatewayPaymentId String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  reservation Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+}
+
+//////////////////////////////////////////////////////
+// WAITLIST
+//////////////////////////////////////////////////////
+
+model Waitlist {
+  id            Int             @id @default(autoincrement())
+  userId        Int
+  courtId       Int
+
+  startDateTime DateTime
+  endDateTime   DateTime
+
+  status        WaitlistStatus
+  notifiedAt    DateTime?
+  expiresAt     DateTime?
+
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  court Court @relation(fields: [courtId], references: [id], onDelete: Cascade)
+}
+
+//////////////////////////////////////////////////////
+// COURT BLOCKS (Agenda Bloqueios)
+//////////////////////////////////////////////////////
+
+model CourtBlock {
+  id            Int      @id @default(autoincrement())
+  courtId       Int
+  startDateTime DateTime
+  endDateTime   DateTime
+  reason        String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  court Court @relation(fields: [courtId], references: [id], onDelete: Cascade)
+}
